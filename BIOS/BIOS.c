@@ -3,8 +3,8 @@ int post(void){
     int i;
     i = 1;
 
-    osAddress = 1536;
-    osLength = 255;
+    osAddress = 12288;
+    osLength = 137;
     return i;
 }
 

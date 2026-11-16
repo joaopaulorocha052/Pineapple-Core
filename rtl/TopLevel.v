@@ -12,7 +12,7 @@ module TopLevel (
 );
 
 
-    assign G_LEDG[8] = V_SW[0];
+    assign G_LEDG[8] = _halt_flag || _output_strobe;
     wire _halt_flag, _reset_config_flag, _clk, _lcd_clock;
 
     wire [31:0] _input, _config, _output, _teste, _teste_end, _bcd, lixo, _extended_input;
@@ -21,9 +21,9 @@ module TopLevel (
    //wire [31:0] sp_test, fp_test, mem_test, teste_apocal;
 
      `ifdef DEBUG_MODE
-        FrequencyDivider #(.FREQ_HZ(100)) fdiv (.in_clk(CLOCK_50), .out_clk(_clk), .en(V_SW[0]));
+        FrequencyDivider #(.FREQ_HZ(10_000)) fdiv (.in_clk(CLOCK_50), .out_clk(_clk), .en(V_SW[0]));
     `else
-        FrequencyDivider #(.FREQ_HZ(10_000_000)) fdiv (.in_clk(CLOCK_50), .out_clk(_clk), .en(V_SW[0]));
+        FrequencyDivider #(.FREQ_HZ(10_000)) fdiv (.in_clk(CLOCK_50), .out_clk(_clk), .en(V_SW[0]));
     `endif
 
 
