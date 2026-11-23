@@ -114,7 +114,7 @@ assign _inst_type = irq_take ? 5'b11110 : _inst_type_h;
 // significativo do PC (antes era o bit 9, fixo).
 timer #(.MAX_COUNT(5)) u_timer (
     .clk(CLOCK_50), .reset(reset),
-    .en(~halt_flag & ~end_instrucao[`INST_ADDR_WIDTH-1]),   
+    .en(~halt_flag & ~end_instrucao[`INST_ADDR_WIDTH-1] & 1'b0),   
     .clear(irq_take),
     .timeout_flag(irq_take)
 );
