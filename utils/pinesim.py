@@ -12,9 +12,10 @@ Reproduz a semantica do RTL atual (Processador.v, pc.v, ULA.v, IO.v, timer.v):
   - opcode desconhecido (inclusive HALT) para o PC para sempre
   - input(): R3[1]=1 consome o proximo valor de --input (o "ENTER")
   - output: cada escrita em R1 e registrada
-  - timer opcional (--quantum N): replica timer.v com o gating do SO
-        (conta so com PC em 0x400-0xFFF); na IRQ a instrucao e descartada,
-        R27 <- PC e PC <- 0x11FF
+  - timer (--quantum N, padrao 500 como no Processador.v; --no-timer desliga):
+        conta so com PC em 0x400-0xFFF e zera fora dessa regiao; a IRQ fica
+        pendente com R3[1]=1 (dentro de input()); na IRQ a instrucao e
+        descartada, R27 <- PC e PC <- 0x11FF
 
 Uso:
   python3 pinesim.py --bios BIOS.mif --hd HD.mif --input 0,11 [--trace] [--pcb]
@@ -130,11 +131,13 @@ class Pine:
         elif not self.r[3] & 2:
             self.input_done = False
 
-        irq = self.quantum is not None and self.t_flag
+        region = self.timer_enabled(pc)
+        irq = (self.quantum is not None and self.t_flag and region
+               and not self.r[3] & 2)
         if self.quantum is not None:              # timer.v (borda do mesmo ciclo)
-            if irq:
+            if irq or not region:                 # clear(irq_take | ~in_process_region)
                 self.t_count, self.t_flag = 0, False
-            elif self.timer_enabled(pc) and not self.t_flag:
+            elif not self.t_flag:
                 if self.t_count == self.quantum - 1:
                     self.t_flag = True
                 else:
@@ -200,14 +203,15 @@ def main():
     ap.add_argument("--bios", required=True)
     ap.add_argument("--hd", required=True)
     ap.add_argument("--input", default="", help="valores separados por virgula")
-    ap.add_argument("--quantum", type=int, help="liga o timer com MAX_COUNT=N")
+    ap.add_argument("--quantum", type=int, default=500, help="MAX_COUNT do timer (padrao 500)")
+    ap.add_argument("--no-timer", action="store_true", help="desliga o timer")
     ap.add_argument("--max-cycles", type=int, default=5_000_000)
     ap.add_argument("--trace", action="store_true")
     ap.add_argument("--pcb", action="store_true", help="mostra os PCBs no fim")
     a = ap.parse_args()
 
     inputs = [int(x, 0) for x in a.input.split(",") if x.strip()]
-    m = Pine(read_mif(a.bios), read_mif(a.hd), inputs, a.quantum, a.trace)
+    m = Pine(read_mif(a.bios), read_mif(a.hd), inputs, None if a.no_timer else a.quantum, a.trace)
     m.run(a.max_cycles)
 
     print(f"parou: {m.stop_reason}")

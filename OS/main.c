@@ -1,4 +1,9 @@
-/* PINE OS -- despacho de processos pelo kernel da ROM.
+/* PINE OS -- escalonador round-robin com preempcao pelo timer.
+ *
+ * Shell (entrada pelas chaves):
+ *   0..9 : carrega o processo pid no seu slot e marca como PRONTO
+ *   10   : executa os processos prontos em round-robin ate todos terminarem
+ *   11   : encerra o SO
  *
  * Layout (ver Compilador/include/kernel_abi.h):
  *   processo pid no HD   : 0x3400 + pid*256  (13312)
@@ -6,6 +11,8 @@
  *   dados do processo    : 0x2600 + pid*256  (9728)
  *   PCB do processo      : 0x2400 + pid*32   (9216)
  *   saida do kernel      : 0x11FE            (4606), RA inicial do processo
+ *
+ * Estados do PCB: 0 livre, 1 pronto, 2 executando, 3 terminado.
  *
  * Compilar com: pinecc main.c -b 0 -d 2000 -l
  */
@@ -44,6 +51,26 @@ void initPcb(int pid){
     swWriteRam(pcb, 1);                     /* estado = PRONTO   */
 }
 
+/* Round-robin: a cada volta, da um quantum a cada processo PRONTO.
+ * swRunProcess retorna quando o processo e preemptado (volta a PRONTO)
+ * ou termina (TERMINADO). Acaba quando uma volta nao encontra ninguem. */
+void schedule(void){
+    int pid; int active;
+
+    active = 1;
+    while(active == 1){
+        active = 0;
+        pid = 0;
+        while(pid < 10){
+            if(swReadRam(9216 + pid * 32) == 1){
+                swRunProcess(pid);
+                active = 1;
+            }
+            pid = pid + 1;
+        }
+    }
+}
+
 int main(void){
     int running; int sel;
 
@@ -53,7 +80,9 @@ int main(void){
         if(sel < 10){
             loadProcess(sel);
             initPcb(sel);
-            swRunProcess(sel);
+        }
+        if(sel == 10){
+            schedule();
         }
         if(sel == 11){
             running = 0;

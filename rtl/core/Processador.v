@@ -110,14 +110,31 @@ assign wreg_write = wreg_write_ctl & ~irq_take;
 assign wram_write = wram_write_ctl & ~irq_take;
 assign _inst_type = irq_take ? 5'b11110 : _inst_type_h;
 
-// O timer so conta fora da BIOS: o seletor da BIOS e o bit mais
-// significativo do PC (antes era o bit 9, fixo).
-timer #(.MAX_COUNT(5)) u_timer (
+/************************ Timer de preempcao ************************
+ * Conta so com o PC na regiao dos processos (iram 0x400-0xFFF). O SO
+ * (0x000-0x3FF) e o kernel/BIOS (0x1000+) nao sao preemptiveis, e o
+ * contador zera sempre que o PC sai da regiao: cada despacho recebe o
+ * quantum inteiro. A espera de E/S (halt_flag) so pausa a contagem.
+ *
+ * A IRQ fica pendente (timer_flag) enquanto:
+ *   - a CPU esta parada (halt_flag), ou
+ *   - R3[1] = 1, isto e, dentro de input() entre ADDI R3,2 e ADDI R3,0;
+ *     preemptar ai faria o processo exigir dois ENTERs ao voltar.
+ ********************************************************************/
+localparam TIMER_QUANTUM = 500;   // instrucoes por quantum
+
+wire in_process_region = ~end_instrucao[`INST_ADDR_WIDTH-1] &
+                         (end_instrucao[11] | end_instrucao[10]);
+wire timer_flag;
+
+timer #(.MAX_COUNT(TIMER_QUANTUM)) u_timer (
     .clk(CLOCK_50), .reset(reset),
-    .en(~halt_flag & ~end_instrucao[`INST_ADDR_WIDTH-1] & 1'b0),   
-    .clear(irq_take),
-    .timeout_flag(irq_take)
+    .en(~halt_flag & in_process_region),
+    .clear(irq_take | ~in_process_region),
+    .timeout_flag(timer_flag)
 );
+
+assign irq_take = timer_flag & in_process_region & ~halt_flag & ~config_value[1];
 
 
 pc pc(.end_jump(wjump_val), 
