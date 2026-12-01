@@ -5,6 +5,10 @@ A BIOS ROM ocupa 0x1000-0x11FF no espaco de fetch. A ultima palavra (indice
 511, endereco 0x11FF) e o vetor de interrupcao, e por isso a imagem precisa
 ter as 512 palavras.
 
+Com a BIOS compilada com -k, o pinecc ja entrega as 512 palavras, com o
+kernel e a tabela de saltos (0x11FD-0x11FF) no fim; o script so valida.
+Sem -k, a imagem e completada com zeros e o vetor pode ser gravado com --set.
+
 Uso:
     python3 build_bios.py -o BIOS.mif programa.bin.txt [--set 511=<32 bits>]
 
@@ -46,9 +50,9 @@ def main():
 
     try:
         code = read_image(args.bios_image)
-        if len(code) > IRQ_VECTOR_INDEX:
-            raise ImageError(f"BIOS com {len(code)} palavras invade o vetor de interrupcao "
-                             f"(maximo {IRQ_VECTOR_INDEX})")
+        if len(code) > BIOS_DEPTH:
+            raise ImageError(f"BIOS com {len(code)} palavras nao cabe na ROM ({BIOS_DEPTH})")
+        has_kernel = len(code) == BIOS_DEPTH and code[IRQ_VECTOR_INDEX] != 0
         mem = code + [0] * (BIOS_DEPTH - len(code))
         comments = {0: f"BIOS: {args.bios_image} ({len(code)} palavras)"}
         for idx, val in args.set:
@@ -60,8 +64,10 @@ def main():
     except (ImageError, OSError) as e:
         sys.exit(f"erro: {e}")
 
-    print(f"{args.output}: {len(code)} palavras de codigo, DEPTH = {BIOS_DEPTH}, "
-          f"{len(args.set)} palavra(s) fixa(s)")
+    print(f"{args.output}: {len(code)} palavras, DEPTH = {BIOS_DEPTH}, "
+          f"{len(args.set)} palavra(s) fixa(s), "
+          + ("kernel e tabela de saltos presentes" if has_kernel or args.set else
+             "SEM vetor de interrupcao (compile a BIOS com -k)"))
 
 
 if __name__ == "__main__":

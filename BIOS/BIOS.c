@@ -4,7 +4,7 @@ int post(void){
     i = 1;
 
     osAddress = 12288;
-    osLength = 137;
+    osLength = 1024;   /* slot inteiro do SO na iram (0x000-0x3FF) */
     return i;
 }
 
