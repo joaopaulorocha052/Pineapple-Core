@@ -1,1 +1,3 @@
 build/
+diag/*.txt
+diag/*.log
