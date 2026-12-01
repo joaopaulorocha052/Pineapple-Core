@@ -17,8 +17,11 @@ Reproduz a semantica do RTL atual (Processador.v, pc.v, ULA.v, IO.v, timer.v):
         pendente com R3[1]=1 (dentro de input()); na IRQ a instrucao e
         descartada, R27 <- PC e PC <- 0x11FF
 
+  - --lcd: emula o status_display.v e mostra o LCD 16x2 a cada momento
+        estavel (esperando input e logo apos cada output)
+
 Uso:
-  python3 pinesim.py --bios BIOS.mif --hd HD.mif --input 0,11 [--trace] [--pcb]
+  python3 pinesim.py --bios BIOS.mif --hd HD.mif --input 0,11 [--trace] [--pcb] [--lcd]
 """
 import argparse
 import sys
@@ -69,7 +72,7 @@ def disasm(w):
 
 
 class Pine:
-    def __init__(self, bios, hd, inputs, quantum=None, trace=False):
+    def __init__(self, bios, hd, inputs, quantum=None, trace=False, lcd=False):
         self.bios = (bios + [0] * 512)[:512]
         self.hd = (hd + [0] * 8192)[:8192]
         self.iram = [0] * 4096
@@ -86,6 +89,52 @@ class Pine:
         self.cycles = 0
         self.trace = trace
         self.stop_reason = None
+        # status_display.v
+        self.lcd = lcd
+        self.lcd_log = []
+        self.last_pid, self.last_valid = 0, False
+        self.out_pid, self.out_is_proc, self.out_valid = 0, False, False
+
+    # ------------------------------------------------------------------
+    # Emulacao do status_display.v
+    @staticmethod
+    def in_proc(pc):
+        return 0x400 <= pc < 0x1000
+
+    def name(self, pid):
+        w = self.hd[0x400 + pid * 0x100]
+        return "".join(chr(c) if 0x20 <= c < 0x7F else " "
+                       for c in ((w >> 16) & 255, (w >> 8) & 255, w & 255))
+
+    def lcd_lines(self, pc, wait_input, wait_output):
+        in_proc, in_os = self.in_proc(pc), pc < 0x400
+        pid_now = ((pc >> 8) & 15) - 4
+        pid1 = self.out_pid if wait_output else (pid_now if in_proc else self.last_pid)
+        prefix = f"P{pid1} {self.name(pid1)}  "
+        if wait_input and in_os:
+            l1 = "SO      MENU    "
+        elif wait_input and in_proc:
+            l1 = prefix + "INPUT   "
+        elif wait_output:
+            l1 = (prefix if self.out_is_proc else "SO      ") + "SAIDA   "
+        elif in_proc or self.last_valid:
+            l1 = prefix + "EXEC    "
+        else:
+            l1 = "SO      EXEC    "
+        num = f"{self.r[1] % 10**8:>8}"
+        if not self.out_valid:
+            l2 = "OUT:" + " " * 12
+        elif self.out_is_proc:
+            l2 = f"OUT {self.name(self.out_pid)}:{num}"
+        else:
+            l2 = "OUT SO :" + num
+        return l1, l2
+
+    def show_lcd(self, pc, wait_input, wait_output, event):
+        l1, l2 = self.lcd_lines(pc, wait_input, wait_output)
+        self.lcd_log.append((l1, l2))
+        if self.lcd:
+            print(f"  +----------------+\n  |{l1}|  {event}\n  |{l2}|\n  +----------------+")
 
     # ------------------------------------------------------------------
     def fetch(self, pc):
@@ -106,6 +155,9 @@ class Pine:
         self.r[d] = v & MASK32
         if d == 1:
             self.outputs.append(self.r[1])
+            self.out_pid, self.out_is_proc = ((self.pc >> 8) & 15) - 4, self.in_proc(self.pc)
+            self.out_valid = True
+            self.show_lcd(self.pc, False, True, f"<- output {self.r[1]} (espera ENTER)")
             if self.trace:
                 print(f"    >>> output {self.r[1]}")
 
@@ -118,8 +170,15 @@ class Pine:
         w = self.fetch(pc)
         self.r[2] = self.switches
 
+        if self.in_proc(pc):
+            self.last_pid, self.last_valid = ((pc >> 8) & 15) - 4, True
+
         # input(): ADDI R3,2 -> a CPU para no NOP ate o ENTER
         if self.r[3] & 2 and not self.input_done:
+            if pc < 0x400:
+                self.last_valid = False          # de volta ao menu do SO
+            self.show_lcd(pc, True, False,
+                          f"<- espera input ({self.inputs[0] if self.inputs else 'fim'})")
             if not self.inputs:
                 self.stop_reason = f"aguardando input em PC=0x{pc:04X}"
                 return False
@@ -208,10 +267,11 @@ def main():
     ap.add_argument("--max-cycles", type=int, default=5_000_000)
     ap.add_argument("--trace", action="store_true")
     ap.add_argument("--pcb", action="store_true", help="mostra os PCBs no fim")
+    ap.add_argument("--lcd", action="store_true", help="mostra o LCD nos momentos estaveis")
     a = ap.parse_args()
 
     inputs = [int(x, 0) for x in a.input.split(",") if x.strip()]
-    m = Pine(read_mif(a.bios), read_mif(a.hd), inputs, None if a.no_timer else a.quantum, a.trace)
+    m = Pine(read_mif(a.bios), read_mif(a.hd), inputs, None if a.no_timer else a.quantum, a.trace, a.lcd)
     m.run(a.max_cycles)
 
     print(f"parou: {m.stop_reason}")

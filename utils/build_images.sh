@@ -3,6 +3,7 @@
 #
 # Uso: utils/build_images.sh <dir_saida> proc0.c [proc1.c ... proc9.c]
 #   O processo i e compilado com -b 0x400+i*0x100 -d 0x2600+i*0x100 -r.
+#   O nome no header do HD sao as 3 primeiras letras do arquivo .c.
 #   Variavel PINECC permite trocar o compilador (padrao: ../Compilador/build/pinecc).
 set -euo pipefail
 
@@ -32,7 +33,8 @@ i=0
 for src in "$@"; do
     compile "p$i" "$src" -b "$(printf %X $((0x400 + i * 0x100)))" \
                          -d "$(printf %X $((0x2600 + i * 0x100)))" -r
-    procs+=("$OUT/build/p$i/programa.bin.txt")
+    name="$(basename "$src" .c | tr -cd '[:alnum:]' | cut -c1-3 | tr '[:lower:]' '[:upper:]')"
+    procs+=("$OUT/build/p$i/programa.bin.txt:$name")
     i=$((i + 1))
 done
 

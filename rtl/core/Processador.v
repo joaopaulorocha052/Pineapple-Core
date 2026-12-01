@@ -1,6 +1,6 @@
 `include "constants.vh"
 
-module Processador (CLOCK_50, _mem_clock,teste, reset, halt_flag, reset_config_flag, input_value, output_value, config_value, teste_end, teste, input_debug, teste_apocal, sp_test, fp_test, output_strobe);
+module Processador (CLOCK_50, _mem_clock,teste, reset, halt_flag, reset_config_flag, input_value, output_value, config_value, teste_end, teste, input_debug, teste_apocal, sp_test, fp_test, output_strobe, hd_addr_b, hd_data_b);
 
 /*********************** MAPA DE MEMORIA ***********************
  * Fetch (PC, 13 bits, ver constants.vh):
@@ -43,6 +43,11 @@ output [31:0] output_value, config_value, teste, input_debug, teste_apocal, sp_t
 wire wreg_write, wram_write, _mem_to_reg, wis_jal;
 output [`INST_ADDR_WIDTH-1:0] teste_end;
 output output_strobe;
+
+// Porto B (somente leitura) da ROM do HD, usado pelo status_display para ler
+// o nome dos processos no header dos slots. Indice local do HD (0..8191).
+input  [12:0] hd_addr_b;
+output [31:0] hd_data_b;
 
 
 wire wreg_write_ctl, wram_write_ctl, irq_take;
@@ -154,10 +159,12 @@ wire [31:0] rom_output, rom_offset, mem_or_rom_data;
 
 assign rom_offset = ULA_result - HDD_BASE;
 
-rom #(.ADDR_WIDTH(HDD_ADDR_WIDTH), .MIF_FILE_PATH("HD.mif")) u_hd (
-                                                    .addr(rom_offset[HDD_ADDR_WIDTH-1:0]),
+rom_dp #(.ADDR_WIDTH(HDD_ADDR_WIDTH), .MIF_FILE_PATH("HD.mif")) u_hd (
                                                     .clk(_mem_clock),
-                                                    .q(rom_output)
+                                                    .addr_a(rom_offset[HDD_ADDR_WIDTH-1:0]),
+                                                    .q_a(rom_output),
+                                                    .addr_b(hd_addr_b),
+                                                    .q_b(hd_data_b)
                                                         );
 
 wire rom_load;

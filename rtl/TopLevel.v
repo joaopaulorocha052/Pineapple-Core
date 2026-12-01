@@ -47,6 +47,9 @@ module TopLevel (
 
 
 
+    wire [12:0] _hd_addr_b;
+    wire [31:0] _hd_data_b;
+
     Processador CPU (.CLOCK_50(_clk), 
                      ._mem_clock(CLOCK_50), 
                      .reset(V_SW[1]), 
@@ -56,13 +59,35 @@ module TopLevel (
                      .output_value(_output),
                      .reset_config_flag(_reset_config_flag),
                      .teste_end(_teste_end),
-                     .input_debug(G_LEDR[0:5]),
-                     .output_strobe(_output_strobe)
+                     .output_strobe(_output_strobe),
+                     .hd_addr_b(_hd_addr_b),
+                     .hd_data_b(_hd_data_b)
                      );
+
+    /************* Status: LCD (processo/estado/saida) e LEDs vermelhos *************/
+    wire [127:0] _lcd_line1, _lcd_line2;
+    wire [0:9]   _proc_leds;
+
+    status_display status (.clk(CLOCK_50),
+                           .reset(V_SW[1]),
+                           .pc(_teste_end[12:0]),
+                           .halt_flag(_halt_flag),
+                           .input_cfg(_config[1]),
+                           .output_strobe(_output_strobe),
+                           .output_value(_output),
+                           .hd_q(_hd_data_b),
+                           .hd_addr(_hd_addr_b),
+                           .line1(_lcd_line1),
+                           .line2(_lcd_line2),
+                           .proc_leds(_proc_leds)
+                           );
+
+    // LED vermelho i aceso enquanto o processo i executa
+    assign G_LEDR = _proc_leds;
 
     wire[9:0] lcd_instruction;
     wire enable_lcd;
-    LCD_CONTROLLER lcd(.clk(CLOCK_50), .reset(V_SW[10]), .input_data(_extended_input), .output_data(_output), .en(enable_lcd), .lcd_instruction_bus(lcd_instruction));
+    LCD_CONTROLLER lcd(.clk(CLOCK_50), .reset(V_SW[10]), .line1(_lcd_line1), .line2(_lcd_line2), .en(enable_lcd), .lcd_instruction_bus(lcd_instruction));
     // Mapeamento corrigido baseado na nova pinagem de 14 bits:
     assign LCD_BUS = {
         1'b1,                  // LCD_BUS[12] -> L6 (Luz acesa)
@@ -74,7 +99,8 @@ module TopLevel (
     };
 
 
-    Binary_to_BCD bin2bcd(.bin(_output), .bcd(_bcd)); // se n funcionar trocar para _output
+    // 7 segmentos: valor atual das chaves de entrada (V_SW[3:9], 0..127)
+    Binary_to_BCD bin2bcd(.bin({25'b0, V_SW[3:9]}), .bcd(_bcd));
     seven_segments seg1(.in(_bcd[3:0]), .segmentos(_hex1));
     seven_segments seg2(.in(_bcd[7:4]), .segmentos(_hex2));
     seven_segments seg3(.in(_bcd[11:8]), .segmentos(_hex3));
@@ -84,7 +110,6 @@ module TopLevel (
     assign HEX2 = _hex2;
     assign HEX3 = _hex3;
     assign HEX4 = _hex4;
-    assign G_LEDR[6:9] = _output;
     
     assign G_LEDG[0:7] = _teste_end;
 endmodule
