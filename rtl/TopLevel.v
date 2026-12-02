@@ -29,6 +29,18 @@ module TopLevel (
 
     FrequencyDivider #(.FREQ_HZ(500)) LcdClockDriver (.in_clk(CLOCK_50), .out_clk(_lcd_clock), .en(1));
 
+    /************************ Power-on reset ************************
+     * Segura o reset por 2^20 ciclos de CLOCK_50 (~21 ms) logo apos a
+     * configuracao do FPGA, em OU com a chave de reset (V_SW[1]). Assim o
+     * PC sempre comeca na BIOS (0x1000), mesmo que a chave nunca seja
+     * acionada ou esteja na posicao invertida.
+     ****************************************************************/
+    reg  [19:0] por_count = 20'd0;
+    wire        por_active = ~&por_count;
+    always @(posedge CLOCK_50)
+        if (por_active) por_count <= por_count + 20'd1;
+    wire _sys_reset = V_SW[1] | por_active;
+
     wire _output_strobe;
     IO IoModule (.clk(_clk),
                   .output_value_register(_output),
@@ -39,7 +51,7 @@ module TopLevel (
                     /*input and output pins*/
                   .input_value(lixo), 
                   .output_value(output_pins),
-                  .reset(V_SW[1]),
+                  .reset(_sys_reset),
                   .reset_config_flag(_reset_config_flag),
                   .output_strobe(_output_strobe)
                   );
@@ -52,7 +64,7 @@ module TopLevel (
 
     Processador CPU (.CLOCK_50(_clk), 
                      ._mem_clock(CLOCK_50), 
-                     .reset(V_SW[1]), 
+                     .reset(_sys_reset), 
                      .halt_flag(_halt_flag),
                      .input_value({25'b0, V_SW[3:9]}),
                      .config_value(_config),
@@ -69,7 +81,7 @@ module TopLevel (
     wire [0:9]   _proc_leds;
 
     status_display status (.clk(CLOCK_50),
-                           .reset(V_SW[1]),
+                           .reset(_sys_reset),
                            .pc(_teste_end[12:0]),
                            .halt_flag(_halt_flag),
                            .input_cfg(_config[1]),
