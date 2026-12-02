@@ -2,6 +2,7 @@
 module TopLevel (
     input CLOCK_50,
     input [0:10] V_SW,
+    input KEY0,              // ENTER: botao KEY0 (ativo em 0, debounce na placa)
     output [0:9] G_LEDR,
     output [0:8] G_LEDG,
     output [6:0] HEX1,
@@ -41,12 +42,22 @@ module TopLevel (
         if (por_active) por_count <= por_count + 20'd1;
     wire _sys_reset = V_SW[1] | por_active;
 
+    /************************ ENTER pelo KEY0 ************************
+     * O KEY0 da DE2-115 ja tem debounce (Schmitt trigger) e e ativo em 0:
+     * apertado = 0. Dois flip-flops sincronizam o sinal com o CLOCK_50.
+     * O IO detecta a borda de subida de _enter, ou seja, o ENTER acontece
+     * no momento em que o botao e apertado (um ENTER por toque).
+     *******************************************************************/
+    reg [1:0] key0_sync = 2'b11;
+    always @(posedge CLOCK_50) key0_sync <= {key0_sync[0], KEY0};
+    wire _enter = ~key0_sync[1];
+
     wire _output_strobe;
     IO IoModule (.clk(_clk),
                   .output_value_register(_output),
                   .input_value_register(_input),
                   .io_config(_config),
-                  .enter(!V_SW[2]), 
+                  .enter(_enter), 
                   .halt_flag(_halt_flag),
                     /*input and output pins*/
                   .input_value(lixo), 
